@@ -142,8 +142,20 @@ var todaychart = new Chart("today", {
   data: {
     labels: xValues,
     datasets: [{
+      type: "bar",
       backgroundColor: barColoursToday,
-      data: today
+      data: today,
+      order: 1 // draw on top
+    },
+    {
+      type: "line",
+      data: Array(xValues.length).fill(fix), // Repeats the constant value for every x-axis label
+      borderColor: "rgba(0, 100, 0, 0.5)", // Colour of the line
+      borderWidth: 2,
+      fill: false, // Prevents shading under the line
+      pointRadius: 0, // Hides the circular dots on the line
+      pointHoverRadius: 0, // Keeps dots hidden on mouse hover
+      order: 2 // Higher order = drawn first (behind the bars)
     }]
   },
   options: {
@@ -159,15 +171,29 @@ var todaychart = new Chart("today", {
     }  
   }
 });
+   
 
 var tomorrowchart = new Chart("tomorrow", {
   type: "bar",
   data: {
     labels: xValues,
     datasets: [{
+      type: "bar",
       backgroundColor: barColoursTomorrow,
-      data: tomorrow
+      data: tomorrow,
+      order: 1
+    },
+    {
+      type: "line",
+      data: Array(xValues.length).fill(fix), // Repeats the constant value for every x-axis label
+      borderColor: "rgba(0, 100, 0, 0.5)", // Colour of the line
+      borderWidth: 2,
+      fill: false, // Prevents shading under the line
+      pointRadius: 0, // Hides the circular dots on the line
+      pointHoverRadius: 0, // Keeps dots hidden on mouse hover
+      order: 2 // Higher order = drawn first (behind the bars)
     }]
+
   },
   options: {
     legend: {display: false},  
