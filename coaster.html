@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Custom Coaster Designer</title>
+<style>
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #f7f6f2;
+    color: #333;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    margin: 0;
+  }
+  h1 { font-size: 1.3rem; margin: 0 0 6px; color: #2c5e5a; }
+  p { font-size: 0.9rem; margin: 0 0 14px; text-align: center; max-width: 420px; }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: 10px;
+    max-width: 460px;
+  }
+  label {
+    font-size: 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: #fff;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid #ddd;
+  }
+  select, button {
+    font-size: 0.88rem;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+    background: #fff;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: #2c5e5a; color: #fff; border: none; font-weight: 600; }
+  button.active { outline: 2px solid #2c5e5a; font-weight: 600; }
+  canvas {
+    border: 3px solid #d5d0c5;
+    border-radius: 10px;
+    background: #f4f1ea;
+    touch-action: none;
+    max-width: 100%;
+    height: auto;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+  }
+</style>
+</head>
+<body>
+
+  <h1>Coaster Pattern Designer</h1>
+  <p>Draw with your finger or mouse. Each tile is one knit stitch, total coaster is 10cm × 10cm (25 stitchess × 38 rows).</p>
+
+  <div class="controls">
+    <label>Background:
+      <select id="bgColor">
+        <option value="#f4f1ea">Cream</option>
+        <option value="#d8cfc0">Beige</option>
+        <option value="#cbd5d1">Sage</option>
+        <option value="#363c42">Charcoal</option>
+        <option value="#264653">Teal</option>
+      </select>
+    </label>
+    <label>Pattern:
+      <select id="fgColor">
+        <option value="#4a6b53">Dark Green</option>
+        <option value="#264653" selected>Teal</option>
+        <option value="#c86d51">Terracotta</option>
+        <option value="#d4a359">Mustard</option>
+        <option value="#7a5c61">Plum</option>
+        <option value="#f4f1ea">Cream</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="controls">
+    <button id="drawBtn" class="active">Draw</button>
+    <button id="eraseBtn">Erase</button>
+    <button id="undoBtn" disabled>Undo</button>
+    <button id="redoBtn" disabled>Redo</button>
+    <button id="clearBtn">Clear</button>
+    <button id="saveBtn" class="primary">Save Image</button>
+  </div>
+
+  <!-- 25 cols x 17px = 425px wide; 38 rows x 11px = 418px + 4px V-dip = 422px tall (True 10x10cm square) -->
+  <canvas id="grid" width="425" height="422"></canvas>
+
+<script>
+  const COLS = 25; // Your exact stitch gauge per 10cm
+  const ROWS = 38; // Your exact row gauge per 10cm
+  const STITCH_W = 17;
+  const STITCH_H = 11;
+  const V_DIP = 4.0;
+
+  const canvas = document.getElementById('grid');
+  const ctx = canvas.getContext('2d');
+  const undoBtn = document.getElementById('undoBtn');
+  const redoBtn = document.getElementById('redoBtn');
+
+  let grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+  let history = [cloneGrid(grid)];
+  let historyIndex = 0;
+
+  let isDrawing = false;
+  let strokeChanged = false;
+  let lastPoint = null;
+  let mode = 1;
+
+  function cloneGrid(g) {
+    return g.map(row => [...row]);
+  }
+
+  function saveState() {
+    history = history.slice(0, historyIndex + 1);
+    history.push(cloneGrid(grid));
+    historyIndex++;
+    updateUndoRedoButtons();
+  }
+
+  function updateUndoRedoButtons() {
+    undoBtn.disabled = historyIndex <= 0;
+    redoBtn.disabled = historyIndex >= history.length - 1;
+  }
+
+  function undo() {
+    if (historyIndex > 0) {
+      historyIndex--;
+      grid = cloneGrid(history[historyIndex]);
+      updateUndoRedoButtons();
+      renderAll();
+    }
+  }
+
+  function redo() {
+    if (historyIndex < history.length - 1) {
+      historyIndex++;
+      grid = cloneGrid(history[historyIndex]);
+      updateUndoRedoButtons();
+      renderAll();
+    }
+  }
+
+  function drawChevronStitch(col, row, color) {
+    const x = col * STITCH_W;
+    const y = row * STITCH_H;
+    const midX = x + STITCH_W / 2;
+    const rightX = x + STITCH_W;
+
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(midX, y + V_DIP);
+    ctx.lineTo(rightX, y);
+    ctx.lineTo(rightX, y + STITCH_H);
+    ctx.lineTo(midX, y + STITCH_H + V_DIP);
+    ctx.lineTo(x, y + STITCH_H);
+    ctx.closePath();
+
+    ctx.fillStyle = color;
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  function renderAll() {
+    const bg = document.getElementById('bgColor').value;
+    const fg = document.getElementById('fgColor').value;
+
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        drawChevronStitch(c, r, grid[r][c] === 1 ? fg : bg);
+      }
+    }
+  }
+
+  function paintAt(px, py) {
+    const col = Math.floor(px / STITCH_W);
+    if (col < 0 || col >= COLS) return false;
+
+    const localX = px - col * STITCH_W;
+    const distFromCenter = Math.abs(localX - STITCH_W / 2);
+    const vOffset = V_DIP * (1 - distFromCenter / (STITCH_W / 2));
+    const row = Math.floor((py - vOffset) / STITCH_H);
+
+    if (row >= 0 && row < ROWS && grid[row][col] !== mode) {
+      grid[row][col] = mode;
+      return true;
+    }
+    return false;
+  }
+
+  function handlePointer(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const px = (e.clientX - rect.left) * scaleX;
+    const py = (e.clientY - rect.top) * scaleY;
+
+    let changed = false;
+
+    if (lastPoint) {
+      const dx = px - lastPoint.x;
+      const dy = py - lastPoint.y;
+      const distance = Math.hypot(dx, dy);
+      const steps = Math.max(1, Math.ceil(distance / 3));
+
+      for (let i = 1; i <= steps; i++) {
+        const ix = lastPoint.x + (dx * i) / steps;
+        const iy = lastPoint.y + (dy * i) / steps;
+        if (paintAt(ix, iy)) changed = true;
+      }
+    } else {
+      if (paintAt(px, py)) changed = true;
+    }
+
+    lastPoint = { x: px, y: py };
+
+    if (changed) {
+      strokeChanged = true;
+      renderAll();
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    isDrawing = true;
+    strokeChanged = false;
+    lastPoint = null;
+    canvas.setPointerCapture(e.pointerId);
+    handlePointer(e);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (isDrawing) handlePointer(e);
+  });
+
+  function finishStroke() {
+    if (isDrawing && strokeChanged) {
+      saveState();
+    }
+    isDrawing = false;
+    strokeChanged = false;
+    lastPoint = null;
+  }
+
+  canvas.addEventListener('pointerup', finishStroke);
+  canvas.addEventListener('pointercancel', finishStroke);
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        redo();
+      } else {
+        undo();
+      }
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redo();
+    }
+  });
+
+  undoBtn.onclick = undo;
+  redoBtn.onclick = redo;
+
+  document.getElementById('drawBtn').onclick = (e) => {
+    mode = 1;
+    e.target.classList.add('active');
+    document.getElementById('eraseBtn').classList.remove('active');
+  };
+
+  document.getElementById('eraseBtn').onclick = (e) => {
+    mode = 0;
+    e.target.classList.add('active');
+    document.getElementById('drawBtn').classList.remove('active');
+  };
+
+  document.getElementById('clearBtn').onclick = () => {
+    const hasContent = grid.some(row => row.some(cell => cell !== 0));
+    if (hasContent) {
+      grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+      saveState();
+      renderAll();
+    }
+  };
+
+  document.getElementById('bgColor').onchange = renderAll;
+  document.getElementById('fgColor').onchange = renderAll;
+
+  document.getElementById('saveBtn').onclick = () => {
+    const link = document.createElement('a');
+    link.download = 'teal-knits-coaster-design.png';
+    link.href = canvas.toDataURL();
+    link.click();
+  };
+
+  renderAll();
+</script>
+</body>
+</html>
